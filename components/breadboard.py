@@ -104,7 +104,7 @@ class PowerRail(ConnectionZone):
 
     def _resolve(self, port_no):
         """Maps a port number (0 to 24) to the rail's single Node."""
-        if not (0 <= port_no < self.TOTAL_PORTS):
+        if not isinstance(port_no, int) or not (0 <= port_no < self.TOTAL_PORTS):
             print(f"Error: Rail '{self.rail_id}' - Port {port_no} invalid. Valid: 0 to {self.TOTAL_PORTS - 1}.")
             return None, None
         return self.node, port_no
@@ -118,31 +118,39 @@ class PowerRail(ConnectionZone):
 class Breadboard(ConnectionZone):
     """
     Represents the main working area of the breadboard.
-    Maps pin IDs like '3C' or '14A' to their electrical nodes (rows).
+    Maps pin IDs like '3C' or '14H' to their electrical nodes.
 
     Physical rule:
-        All 5 pins in a row (A, B, C, D, E) belong to the SAME node.
-        '3A', '3B', '3C', '3D', '3E' → all same node → row_3
+        There are 10 pins per row: A, B, C, D, E (Left) and F, G, H, I, J (Right).
+        - Left bank pins (A, B, C, D, E) share one electrical node: row_{r}_L
+        - Right bank pins (F, G, H, I, J) share a separate electrical node: row_{r}_R
+        - The center divider/trough electrically isolates the left from the right bank.
 
     This class stores NO voltage — it is a pure connectivity model.
     """
 
-    VALID_PINS = ['A', 'B', 'C', 'D', 'E']
+    LEFT_PINS  = ['A', 'B', 'C', 'D', 'E']
+    RIGHT_PINS = ['F', 'G', 'H', 'I', 'J']
+    VALID_PINS = LEFT_PINS + RIGHT_PINS
     TOTAL_ROWS = 30
 
     def __init__(self):
-        # Each row is an independent electrical node
-        self.nodes = {
-            r: Node(node_id=f"row_{r}")
-            for r in range(1, self.TOTAL_ROWS + 1)
-        }
+        # Each row has two electrically separate nodes (left and right of the center groove)
+        self.nodes = {}
+        for r in range(1, self.TOTAL_ROWS + 1):
+            self.nodes[(r, 'L')] = Node(node_id=f"row_{r}_L")
+            self.nodes[(r, 'R')] = Node(node_id=f"row_{r}_R")
 
     def _resolve(self, pin_id):
         """
-        Parses and validates a pin ID string like '4C' into (Node, pin_letter).
+        Parses and validates a pin ID string like '4C' or '12H' into (Node, pin_letter).
         Returns (None, None) if the address is invalid.
         """
         pin_id = str(pin_id).strip().upper()
+        if len(pin_id) < 2:
+            print(f"Error: '{pin_id}' is too short to be a valid pin ID.")
+            return None, None
+
         letter = pin_id[-1]         # last character  → pin letter
         row_part = pin_id[:-1]      # everything else → row number
 
@@ -151,16 +159,18 @@ class Breadboard(ConnectionZone):
             return None, None
 
         row = int(row_part)
-
-        if row not in self.nodes:
+        if not (1 <= row <= self.TOTAL_ROWS):
             print(f"Error: Row {row} does not exist. Valid rows: 1 to {self.TOTAL_ROWS}.")
             return None, None
 
-        if letter not in self.VALID_PINS:
-            print(f"Error: '{pin_id}' — '{letter}' is not a valid pin. Valid: A, B, C, D, E.")
+        # Route to left or right node depending on the column letter
+        if letter in self.LEFT_PINS:
+            return self.nodes[(row, 'L')], letter
+        elif letter in self.RIGHT_PINS:
+            return self.nodes[(row, 'R')], letter
+        else:
+            print(f"Error: '{pin_id}' — '{letter}' is not a valid pin. Valid pins: {', '.join(self.VALID_PINS)}.")
             return None, None
-
-        return self.nodes[row], letter
 
     def __repr__(self):
         return f"Breadboard(rows={self.TOTAL_ROWS}, valid_pins={self.VALID_PINS})"

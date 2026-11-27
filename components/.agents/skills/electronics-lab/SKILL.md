@@ -17,19 +17,21 @@ Goal: Teach users real-world electronics through an interactive breadboard simul
 
 | File | Layer | Status |
 |------|-------|--------|
-| `breadboard.py` | Layer 1 — Connectivity Model | ✅ Done |
+| `breadboard.py` | Layer 1 — Connectivity Model | ✅ Done (Refactored with `ConnectionZone`) |
 | `components.py` | Layer 2 — Component Definitions | 🔲 Next |
 | `solver.py` | Layer 3 — Circuit Solver (KCL/KVL) | 🔲 Pending |
 | `lab.py` | Master Interface for game engine | 🔲 Pending |
 
 ## Architecture Decisions (already agreed)
 
-- **Breadboard stores NO voltage** — it is a pure connectivity/topology model
-- Each breadboard **row is a Node** — A, B, C, D, E in a row are all the same electrical node
-- Pin IDs use format `"3C"`, `"14A"` (row number + pin letter)
-- `Node` class tracks which holes are physically occupied
-- `PowerRail` is a separate class (already done) — a single node for the full rail strip
-- Voltage at any point is **computed by the CircuitSolver**, not stored anywhere
+- **Breadboard stores NO voltage** — it is a pure connectivity/topology model.
+- Each breadboard **row is a Node** — A, B, C, D, E in a row are all the same electrical node.
+- Pin IDs use format `"3C"`, `"14A"` (row number + pin letter).
+- **`Node` class**: Tracks which physical holes are occupied (`occupied_pins` set). Uses `discard()` for safe unplugging.
+- **`ConnectionZone` base class**: Implements the Template Method Pattern with shared `plug_in()`, `unplug()`, `is_occupied()`, and `get_node()`. Subclasses only implement `_resolve(target)`.
+- **`PowerRail(ConnectionZone)`**: Represents a single node across 25 ports (`0` to `24`).
+- **`Breadboard(ConnectionZone)`**: Represents 30 row nodes across 5 pins (`A` to `E`).
+- Voltage at any point is **computed by the CircuitSolver**, not stored anywhere.
 
 ## Layer 2 — components.py (build next)
 Planned classes:
@@ -57,8 +59,7 @@ Game-facing API:
 - `get_current(component_id)`
 
 ## Key Electronics Rules Applied
-- All pins in a row are shorted together (same node)
-- Voltage at a node = result of Kirchhoff's Laws on the full circuit
-- Series circuit → voltage divides; Parallel circuit → same voltage, current splits
-- Two conflicting voltage sources on same node = short circuit (must be handled)
-
+- All pins in a row are shorted together (same node).
+- Voltage at a node = result of Kirchhoff's Laws on the full circuit.
+- Series circuit → voltage divides; Parallel circuit → same voltage, current splits.
+- Two conflicting voltage sources on same node = short circuit (must be handled).
